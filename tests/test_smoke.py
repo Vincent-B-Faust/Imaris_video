@@ -42,4 +42,14 @@ class ExportTest(unittest.TestCase):
    self.assertEqual([v['last_index'] for v in r['outputs']],[0,32,0])
    self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),before)
    rerun=subprocess.run(cmd,check=True,capture_output=True,text=True);self.assertIn('ALREADY_VERIFIED',rerun.stdout)
+   revised=cmd.copy();revised[revised.index('--output')+1]=str(d/'out_corrected')
+   revised.extend(['--destripe-xy','--clean-direction-labels'])
+   subprocess.run(revised,check=True)
+   mm=json.loads((d/'out_corrected'/'batch_manifest.json').read_text())['completed'][0]
+   self.assertEqual([o['frames'] for o in mm['outputs']],[20,17,22])
+   self.assertTrue(mm['display_destripe']['display_only'])
+   self.assertTrue(mm['clean_direction_labels'])
+   self.assertIn('configured',mm['outputs'][0]['direction'])
+   self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),before)
+
 if __name__=='__main__':unittest.main()

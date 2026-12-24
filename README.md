@@ -63,3 +63,13 @@ The test synthesizes a small IMS with padded data, verifies plane caches against
 - configs/orientation.example.json: fictional example; adapt only after checking acquisition orientation.
 - cluster/: reusable Slurm scripts, no site-specific account information.
 - tests/: synthetic integration test.
+
+## Optional display-only shadow suppression
+
+When inspection of original IMS planes confirms stripe shadows along X in the source XY plane, enable `--destripe-xy`. It estimates locally coherent dark-band attenuation using 64-pixel X bands and 15/45-pixel vertical median backgrounds, requiring support across at least three adjacent bands. The multiplicative gain is bounded at 2.5. This correction is applied to source intensities before the fixed display LUT; the three sweep directions share the same corrected voxels. True zero signal stays zero. The method may attenuate genuine aligned features if the stripe model is wrong; inspect before/after and retain the original. It is for visual presentation only, not fluorescence quantification, and cannot guarantee removal of all source shadows.
+
+With verified/configured orientation, `--clean-direction-labels` shortens on-screen direction labels while retaining the full qualification in the metadata; unknown storage axes remain labeled as axes. Use a new output directory for changed parameters.
+
+    python imaris_video.py ./input/brain_example.ims --output ./videos_corrected --scratch ./scratch --orientation configs/orientation.example.json --destripe-xy --clean-direction-labels
+
+Run all synthetic tests: `python -m unittest discover -s tests -v`.
