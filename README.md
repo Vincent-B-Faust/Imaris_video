@@ -1,0 +1,65 @@
+# Imaris Video
+
+Generate three orthogonal slice-sweep videos directly from single-channel Imaris IMS volumes, including large light-sheet microscopy datasets. No Imaris license is required. The input is opened read-only.
+
+## Features
+
+- Batch export one IMS file per sample (or explicit IMS files).
+- Multi-resolution IMS pyramid: choose a level, plane spacing, output size and frame rate. Default: level 1, every second plane, 4K (3840 x 2160), 30 fps.
+- Green fluorescence on black, with a fixed histogram-based intensity mapping per sample. Select the black point from the nonzero-bin mode, white point from the upper edge of the 99.99th percentile histogram bin, and apply a 0.60 gamma exponent. This is a display transform, not intensity normalization or a quantitative measurement. No time-varying brightness adjustment.
+- Read only valid, unpadded voxels, maintain physical aspect ratio, show a 1 mm scale bar and original file-relative slice position; individual optical sections, not maximum projections or reconstructed/interpolated slices.
+- Stage plane-major caches on a fast scratch disk; automatic Intel Quick Sync H.264 acceleration when available, CPU fallback. FFmpeg independently decodes and counts exported frames.
+- Per-sample manifests, resumable batch export, input/config guards and a dedicated output lock.
+
+## Install
+
+Python 3.12 is recommended. From the project directory:
+
+    python -m venv .venv
+
+Activate the environment as appropriate, then:
+
+    python -m pip install -r requirements.txt
+
+## Usage
+
+Example with a root containing one subdirectory per specimen:
+
+    python imaris_video.py ./input --glob "*/*.ims" --output ./videos --scratch ./scratch
+
+Explicit files and optional orientation configuration:
+
+    python imaris_video.py ./input/brain_example.ims --output ./videos --scratch ./scratch --orientation configs/orientation.example.json
+
+Inspect metadata without generating videos:
+
+    python imaris_video.py ./input --output ./videos --scratch ./scratch --inspect-only
+
+For Windows, see run_windows.ps1 (requires the project-local .venv). For Linux HPC, see cluster/README.md. Use --help for all arguments. Choose --encoder libx264 --threads 8 to force CPU mode. For all available planes at the selected level, use --step 1. Using level 0 and a larger output may preserve more native detail but requires substantially more I/O, encoding time and scratch storage.
+
+## Orientation and calibration
+
+Storage axes are not necessarily anatomical axes. Without an orientation configuration, outputs are explicitly labeled X/Y/Z with increasing index. The example configuration is fictional and only supports datasets where Y=AP, Z=DV, X=LR and specimens differ by a 180-degree in-plane rotation. Do not reuse the assumed sign for unrelated specimens. Independently verify actual anterior/posterior, dorsoventral and left/right direction from acquisition orientation. Frame positions are IMS-relative, not atlas or Bregma coordinates. No atlas registration is performed.
+
+The scale bar uses the IMS physical extents and pyramid sampling. Check valid calibration before quantitative use. These videos are qualitative visual exports; compare numerical fluorescence measurements using the unmodified source data and an appropriate analysis.
+
+## Storage and resume
+
+Use separate output/scratch directories. Cache size is approximately the sum, over sweep axes, of the selected number of planes multiplied by their full in-plane voxel count in bytes. It may reach tens of GB per specimen at the default level and substantially more at level 0. Use a fast disk with sufficient capacity. Input files are not moved or deleted.
+
+Resume with identical files, metadata, code and parameters in the same output directory. Completed samples are rechecked and skipped; incompatible settings require a new output. Clear a leftover RUNNING.lock only after verifying that the original process is no longer running. Temporary caches belonging to a successfully verified sample are cleaned up; failed samples retain their cache for resume.
+
+## Tests
+
+    python tests/test_smoke.py
+
+The test synthesizes a small IMS with padded data, verifies plane caches against NumPy, exports and independently decodes three videos, checks configured reversal, checks that the source SHA-256 did not change, and verifies resume. No real microscopy files, sample identifiers, local logs, generated videos, or private credentials are included in this repository.
+
+## Project layout
+
+- imaris_video.py: CLI, batch provenance and resume.
+- ims_core.py: histogram, HDF5 read, cache, render and encoding.
+- run_windows.ps1: convenience wrapper.
+- configs/orientation.example.json: fictional example; adapt only after checking acquisition orientation.
+- cluster/: reusable Slurm scripts, no site-specific account information.
+- tests/: synthetic integration test.

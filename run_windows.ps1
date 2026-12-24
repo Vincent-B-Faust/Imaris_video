@@ -1,0 +1,20 @@
+param(
+ [Parameter(Mandatory=$true)][string[]]$InputPath,
+ [Parameter(Mandatory=$true)][string]$Output,
+ [Parameter(Mandatory=$true)][string]$Scratch,
+ [string]$Pattern='*/*.ims',
+ [string]$Orientation='',
+ [int]$Level=1,[ValidateSet(1,2,4,8,16)][int]$Step=2,[double]$Fps=30,
+ [int]$Width=3840,[int]$Height=2160,
+ [ValidateSet('auto','libx264','h264_qsv')][string]$Encoder='auto',
+ [int]$Threads=6,
+ [switch]$InspectOnly
+)
+$ErrorActionPreference='Stop'
+$py=Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+if(-not (Test-Path -LiteralPath $py)){throw 'Initialize the project virtual environment as described in README.md.'}
+$argv=@((Join-Path $PSScriptRoot 'imaris_video.py')) + $InputPath + @('--glob',$Pattern,'--output',$Output,'--scratch',$Scratch,'--level',"$Level",'--step',"$Step",'--fps',"$Fps",'--size',"$Width","$Height",'--encoder',$Encoder,'--threads',"$Threads")
+if($Orientation){$argv+=@('--orientation',$Orientation)}
+if($InspectOnly){$argv+='--inspect-only'}
+& $py @argv
+exit $LASTEXITCODE
