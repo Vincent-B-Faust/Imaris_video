@@ -73,3 +73,5 @@ With verified/configured orientation, `--clean-direction-labels` shortens on-scr
     python imaris_video.py ./input/brain_example.ims --output ./videos_corrected --scratch ./scratch --orientation configs/orientation.example.json --destripe-xy --clean-direction-labels
 
 Run all synthetic tests: `python -m unittest discover -s tests -v`.
+
+Windows PowerShell wrapper: add opt-in switches `-DestripeXY -CleanDirectionLabels`. For Slurm, append `--destripe-xy --clean-direction-labels` after the required five arguments. Defaults are unchanged.

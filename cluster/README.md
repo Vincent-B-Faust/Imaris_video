@@ -13,3 +13,5 @@ For a synthetic smoke test:
     sbatch --partition=<partition> --account=<account> cluster/smoke_cpu.sh /path/to/python
 
 The provided scripts request CPU cores and time. If your scheduler requires explicit memory settings, add the correct site-specific options to the submission command. Concurrent sample jobs must use distinct output roots and appropriate scratch allocations. Verify job exit state and all three frame counts in the manifests. No real data is needed for the smoke test.
+
+The optional trailing switches `--destripe-xy --clean-direction-labels` are passed to the CLI. Use a distinct output directory when changing options.

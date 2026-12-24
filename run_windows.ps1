@@ -8,6 +8,8 @@ param(
  [int]$Width=3840,[int]$Height=2160,
  [ValidateSet('auto','libx264','h264_qsv')][string]$Encoder='auto',
  [int]$Threads=6,
+ [switch]$DestripeXY,
+ [switch]$CleanDirectionLabels,
  [switch]$InspectOnly
 )
 $ErrorActionPreference='Stop'
@@ -15,6 +17,8 @@ $py=Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if(-not (Test-Path -LiteralPath $py)){throw 'Initialize the project virtual environment as described in README.md.'}
 $argv=@((Join-Path $PSScriptRoot 'imaris_video.py')) + $InputPath + @('--glob',$Pattern,'--output',$Output,'--scratch',$Scratch,'--level',"$Level",'--step',"$Step",'--fps',"$Fps",'--size',"$Width","$Height",'--encoder',$Encoder,'--threads',"$Threads")
 if($Orientation){$argv+=@('--orientation',$Orientation)}
+if($DestripeXY){$argv+='--destripe-xy'}
+if($CleanDirectionLabels){$argv+='--clean-direction-labels'}
 if($InspectOnly){$argv+='--inspect-only'}
 & $py @argv
 exit $LASTEXITCODE
