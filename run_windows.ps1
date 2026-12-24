@@ -10,6 +10,7 @@ param(
  [int]$Threads=6,
  [switch]$DestripeXY,
  [switch]$CleanDirectionLabels,
+ [string]$DisplayRotation='',
  [switch]$InspectOnly
 )
 $ErrorActionPreference='Stop'
@@ -19,6 +20,7 @@ $argv=@((Join-Path $PSScriptRoot 'imaris_video.py')) + $InputPath + @('--glob',$
 if($Orientation){$argv+=@('--orientation',$Orientation)}
 if($DestripeXY){$argv+='--destripe-xy'}
 if($CleanDirectionLabels){$argv+='--clean-direction-labels'}
+if($DisplayRotation){$argv+=@('--display-rotation',$DisplayRotation)}
 if($InspectOnly){$argv+='--inspect-only'}
 & $py @argv
 exit $LASTEXITCODE

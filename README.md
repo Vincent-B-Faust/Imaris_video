@@ -53,14 +53,14 @@ Resume with identical files, metadata, code and parameters in the same output di
 
     python tests/test_smoke.py
 
-The test synthesizes a small IMS with padded data, verifies plane caches against NumPy, exports and independently decodes three videos, checks configured reversal, checks that the source SHA-256 did not change, and verifies resume. No real microscopy files, sample identifiers, local logs, generated videos, or private credentials are included in this repository.
+The test synthesizes a small IMS with padded data, verifies plane caches against NumPy, independently decodes baseline, corrected and aligned videos, checks configured reversal and rotation metadata, checks that the source SHA-256 did not change, and verifies resume. No real microscopy files, sample identifiers, local logs, generated videos, or private credentials are included in this repository.
 
 ## Project layout
 
 - imaris_video.py: CLI, batch provenance and resume.
 - ims_core.py: histogram, HDF5 read, cache, render and encoding.
 - run_windows.ps1: convenience wrapper.
-- configs/orientation.example.json: fictional example; adapt only after checking acquisition orientation.
+- configs/orientation.example.json and configs/display_rotation.example.json: fictional examples; adapt only after checking acquisition orientation.
 - cluster/: reusable Slurm scripts, no site-specific account information.
 - tests/: synthetic integration test.
 
@@ -75,3 +75,13 @@ With verified/configured orientation, `--clean-direction-labels` shortens on-scr
 Run all synthetic tests: `python -m unittest discover -s tests -v`.
 
 Windows PowerShell wrapper: add opt-in switches `-DestripeXY -CleanDirectionLabels`. For Slurm, append `--destripe-xy --clean-direction-labels` after the required five arguments. Defaults are unchanged.
+
+## Optional fixed in-plane display alignment
+
+Inspect representative source slices at several positions in each sweep. If a consistent in-plane tilt is present, specify a single fixed correction angle per sample and view in a JSON file, for example `configs/display_rotation.example.json` (fictional). Positive degrees rotate counterclockwise in the displayed image. The accepted range is ±45 degrees; omitted views use zero. When using an anatomical orientation file, use the names Coronal, Horizontal and Sagittal. Otherwise use AxisX, AxisY and AxisZ (storage axes only). The sample key matches the input file stem after removing an optional `brain_` prefix.
+
+The exporter applies rotation after physical aspect-ratio correction and fits the complete rotated plane in the canvas. Labels and scale bars stay upright. Rotation is constant across all frames in a view; it never changes the underlying volume, slice indices or sweep spacing. It is a display transformation, not a 3D anatomical reslicing or atlas registration. It cannot correct true tissue deformation or establish an unverified physical left/right assignment. A source-image histogram and optional stripe correction are independent of rotation. Without `--display-rotation`, rendering uses the original zero-angle geometry. Use a separate output directory for different settings.
+
+    python imaris_video.py ./input/brain_example.ims --output ./videos_aligned --scratch ./scratch --orientation configs/orientation.example.json --display-rotation configs/display_rotation.example.json --clean-direction-labels
+
+For the Windows PowerShell wrapper add `-DisplayRotation configs/display_rotation.example.json`. For the Slurm wrapper add `--display-rotation configs/display_rotation.example.json` after its required five arguments.

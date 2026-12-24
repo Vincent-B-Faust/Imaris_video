@@ -51,5 +51,15 @@ class ExportTest(unittest.TestCase):
    self.assertTrue(mm['clean_direction_labels'])
    self.assertIn('configured',mm['outputs'][0]['direction'])
    self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),before)
+   # A third real CLI export verifies fixed-angle geometry and metadata while source remains untouched.
+   rot=d/'rotation.json';rot.write_text('{"fixture":{"Coronal":-11,"Horizontal":7,"Sagittal":0}}')
+   aligned=cmd.copy();aligned[aligned.index('--output')+1]=str(d/'out_aligned')
+   aligned.extend(['--display-rotation',str(rot),'--clean-direction-labels'])
+   subprocess.run(aligned,check=True)
+   rr=json.loads((d/'out_aligned'/'batch_manifest.json').read_text())['completed'][0]
+   self.assertIsNone(rr['display_destripe'])
+   self.assertEqual([o['display_rotation_deg'] for o in rr['outputs']],[-11,7,0])
+   self.assertEqual([o['frames'] for o in rr['outputs']],[20,17,22])
+   self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),before)
 
 if __name__=='__main__':unittest.main()

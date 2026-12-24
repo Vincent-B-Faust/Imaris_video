@@ -1,5 +1,5 @@
 """Portable CLI for the single-channel IMS exporter. Uses only selected IMS input."""
-import argparse, hashlib, json, os, pathlib, sys, traceback
+import argparse, hashlib, json, os, pathlib, sys, traceback, math
 import imageio_ffmpeg
 from PIL import ImageFont
 import ims_core as c
@@ -24,6 +24,7 @@ def main(argv=None):
  p.add_argument('--ffmpeg',help='FFmpeg path (otherwise bundled)')
  p.add_argument('--destripe-xy',action='store_true',help='Display-only conservative suppression of horizontal shadow lines in source XY planes; validate stripe direction before enabling')
  p.add_argument('--clean-direction-labels',action='store_true',help='Remove qualification suffix in overlay for configured orientation only; keep metadata')
+ p.add_argument('--display-rotation',type=pathlib.Path,help='Optional JSON sample -> view name -> fixed counterclockwise display degrees, fit whole plane; no change to slice axis')
  p.add_argument('--inspect-only',action='store_true')
  a=p.parse_args(argv)
  assert a.level>=0 and a.fps>0 and a.threads>0 and a.size[0]>=640 and a.size[1]>=360 and all(v%2==0 for v in a.size)
@@ -36,14 +37,21 @@ def main(argv=None):
  assert files and len({q.stem.removeprefix('brain_') for q in files})==len(files),'No IMS inputs or duplicate sample keys'
  ori=json.loads(a.orientation.read_text(encoding='utf-8-sig')) if a.orientation else {}
  assert isinstance(ori,dict) and all(v in (-1,1) for v in ori.values())
- c.LEVEL=a.level;c.STEP=a.step;c.FPS=a.fps;c.W,c.H=a.size;c.THREADS=a.threads;c.ENCODER=a.encoder;c.ORIENT=ori;c.DESTRIPE_XY=a.destripe_xy;c.CLEAN_LABELS=a.clean_direction_labels
+ rotation=json.loads(a.display_rotation.read_text(encoding='utf-8-sig')) if a.display_rotation else {}
+ names={'Coronal','Horizontal','Sagittal','AxisX','AxisY','AxisZ'}
+ samples={q.stem.removeprefix('brain_') for q in files}
+ assert isinstance(rotation,dict) and set(rotation)<=samples
+ for sample,views in rotation.items():
+  assert isinstance(views,dict) and set(views)<=names and all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and abs(v)<=45 for v in views.values())
+  assert set(views)<=({'Coronal','Horizontal','Sagittal'} if sample in ori else {'AxisX','AxisY','AxisZ'}), 'View labels must match orientation configuration'
+ c.LEVEL=a.level;c.STEP=a.step;c.FPS=a.fps;c.W,c.H=a.size;c.THREADS=a.threads;c.ENCODER=a.encoder;c.ORIENT=ori;c.DESTRIPE_XY=a.destripe_xy;c.CLEAN_LABELS=a.clean_direction_labels;c.DISPLAY_ROTATION=rotation
  if a.inspect_only:
   for q in files:
    n,v,lo,hi=c.metadata(q);print(json.dumps(dict(file=str(q),shape_zyx=n,voxel_um_zyx=v.tolist(),display_range=[lo,hi])))
   return 0
  c.OUT=a.output.resolve(); scratch=a.scratch.resolve()
  assert c.OUT!=scratch and all(q.parent not in (c.OUT,scratch) for q in files),'Use separate output and scratch locations'
- conf={'level':a.level,'step':a.step,'fps':a.fps,'size':a.size,'orientation':ori,'encoder':a.encoder,'threads':a.threads,'ffmpeg':a.ffmpeg,'source':[{'file':str(q),'size':q.stat().st_size,'mtime_ns':q.stat().st_mtime_ns} for q in files],'destripe_xy':a.destripe_xy,'clean_direction_labels':a.clean_direction_labels,'code_sha256':hashlib.sha256(pathlib.Path(c.__file__).read_bytes()+(pathlib.Path(c.__file__).parent/'stripe_display.py').read_bytes()+pathlib.Path(__file__).read_bytes()).hexdigest()}
+ conf={'level':a.level,'step':a.step,'fps':a.fps,'size':a.size,'orientation':ori,'encoder':a.encoder,'threads':a.threads,'ffmpeg':a.ffmpeg,'source':[{'file':str(q),'size':q.stat().st_size,'mtime_ns':q.stat().st_mtime_ns} for q in files],'destripe_xy':a.destripe_xy,'clean_direction_labels':a.clean_direction_labels,'display_rotation_degrees_ccw':rotation,'code_sha256':hashlib.sha256(pathlib.Path(c.__file__).read_bytes()+(pathlib.Path(c.__file__).parent/'stripe_display.py').read_bytes()+pathlib.Path(__file__).read_bytes()).hexdigest()}
  runid=hashlib.sha256(json.dumps(conf,sort_keys=True).encode()).hexdigest()[:16]
  c.SCR=scratch/runid;c.OUT.mkdir(parents=True,exist_ok=True);c.SCR.mkdir(parents=True,exist_ok=True)
  cfg=c.OUT/'run_config.json'

@@ -28,6 +28,7 @@ RUNNING.lock
 **/run_config.json
 configs/*.json
 !configs/orientation.example.json
+!configs/display_rotation.example.json
 input/
 data/
 output/

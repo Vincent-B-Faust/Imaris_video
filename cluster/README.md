@@ -15,3 +15,5 @@ For a synthetic smoke test:
 The provided scripts request CPU cores and time. If your scheduler requires explicit memory settings, add the correct site-specific options to the submission command. Concurrent sample jobs must use distinct output roots and appropriate scratch allocations. Verify job exit state and all three frame counts in the manifests. No real data is needed for the smoke test.
 
 The optional trailing switches `--destripe-xy --clean-direction-labels` are passed to the CLI. Use a distinct output directory when changing options.
+
+Optional fixed display rotation: append `--display-rotation /path/to/angles.json` after the required five arguments. The JSON must be readable from the submission directory or supplied as an absolute path. This controls only presentation, not the source sampling planes; use a new output directory.
