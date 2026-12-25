@@ -6,7 +6,7 @@ from stripe_display import correct_plane
 # Configured by the CLI. Importing this module does not read files or write directories.
 OUT=SCR=FF=FONT=SMALL=None
 W,H=3840,2160
-FPS=30; LEVEL=1; STEP=2; ORIENT={}; THREADS=6; ENCODER='auto'; DESTRIPE_XY=False; CLEAN_LABELS=False; DISPLAY_ROTATION={}
+FPS=30; LEVEL=1; STEP=2; ORIENT={}; THREADS=6; ENCODER='auto'; DESTRIPE_XY=False; CLEAN_LABELS=False; DISPLAY_ROTATION={}; VIEWS='all'; ROT_LEVEL=3; ROT_SECONDS=20.; ROT_BACKEND=None
 def attr(g,k):
  a=g.attrs[k]
  return (b''.join(a.flat).decode().rstrip('\x00') if isinstance(a,np.ndarray) else a.decode() if isinstance(a,bytes) else str(a))
@@ -129,18 +129,25 @@ def export(p):
  print(sample,'HISTOGRAM LUT',black,white,'gamma',gamma,flush=True)
  lut=(np.power(np.clip((np.arange(65536,dtype=np.float32)-black)/(white-black),0,1),gamma)*255+.5).astype(np.uint8)
  dest=OUT/sample;dest.mkdir(exist_ok=True); mpath=dest/'manifest.json'
- info={'input_file':str(p),'input_size_bytes':p.stat().st_size,'source_mtime_ns':p.stat().st_mtime_ns,'sample':sample,'level':LEVEL,'shape_zyx':shape,'voxel_um_zyx':vox.tolist(),'channel':0,'source_display_range':[lo,hi],'display_range':[black,white],'histogram':hist_info,'gamma_exponent':gamma,'color':'green','fps':FPS,'video_size':[W,H],'slice_index_step':STEP,'ap_sign_inferred':ap,'laterality':'Unverified; X sweep uses assumed consistent handedness and AP mounting rotation.','display_destripe':{'method':'xy_local_gain_v1','bands_px':64,'vertical_median_windows_px':[15,45],'max_gain':2.5,'zero_fill':False,'display_only':True} if DESTRIPE_XY else None,'clean_direction_labels':CLEAN_LABELS,'display_rotation':{'method':'fixed_in_plane_display_only','degrees_ccw':DISPLAY_ROTATION.get(sample,{}),'full_plane_fit':True,'resample':'BICUBIC after physical aspect correction','source_planes_unchanged':True},'mode':'individual optical slice, not MIP','outputs':[]}
+ info={'input_file':str(p),'input_size_bytes':p.stat().st_size,'source_mtime_ns':p.stat().st_mtime_ns,'sample':sample,'level':LEVEL,'shape_zyx':shape,'voxel_um_zyx':vox.tolist(),'channel':0,'source_display_range':[lo,hi],'display_range':[black,white],'histogram':hist_info,'gamma_exponent':gamma,'color':'green','fps':FPS,'video_size':[W,H],'slice_index_step':STEP,'ap_sign_inferred':ap,'laterality':'Unverified; X sweep uses assumed consistent handedness and AP mounting rotation.','display_destripe':{'method':'xy_local_gain_v1','bands_px':64,'vertical_median_windows_px':[15,45],'max_gain':2.5,'zero_fill':False,'display_only':True} if DESTRIPE_XY else None,'clean_direction_labels':CLEAN_LABELS,'display_rotation':{'method':'fixed_in_plane_display_only','degrees_ccw':DISPLAY_ROTATION.get(sample,{}),'full_plane_fit':True,'resample':'BICUBIC after physical aspect correction','source_planes_unchanged':True},'mode':{'all':'three optical slice sweeps and independent 3-D MIP rotation','slices':'individual optical slices, not MIP','rotation':'3-D orthographic MIP rotation'}[VIEWS],'outputs':[]}
  desc={'size':p.stat().st_size,'mtime':p.stat().st_mtime_ns,'level':LEVEL,'shape':list(shape),'step':STEP,'black':black,'white':white,'gamma':gamma,'destripe_xy':DESTRIPE_XY}
- paths=make_caches(p,sample,shape,lut,desc)
- for axis,name,direction,sign in ([(1,'Coronal','Anterior to posterior (configured)',ap),(0,'Horizontal','Dorsal to ventral (configured)',1),(2,'Sagittal','Left to right (assumed; confirm)',ap)] if sample in ORIENT else [(1,'AxisY','Y increasing (orientation unverified)',1),(0,'AxisZ','Z increasing (orientation unverified)',1),(2,'AxisX','X increasing (orientation unverified)',1)]):
-  c=np.memmap(paths[axis],dtype='uint8',mode='r',shape=cache_shape(shape,axis));n=c.shape[0]
-  label=direction.split(' (')[0] if CLEAN_LABELS and sample in ORIENT else direction
-  final,codec=encode(dest,axis,shape,c,ap,vox,sample,name,label,sign); del c; gc.collect()
-  first,last=(0,(n-1)*STEP) if sign>0 else ((n-1)*STEP,0)
-  info['outputs'].append({'file':final.name,'frames':n,'duration_s':n/FPS,'axis':'ZYX'[axis],'direction':direction,'first_index':first,'last_index':last,'step_um':float(vox[axis]*STEP),'display_rotation_deg':float(DISPLAY_ROTATION.get(sample,{}).get(name,0.0)),'bytes':final.stat().st_size,'codec':codec})
-  mpath.write_text(json.dumps(info,indent=2),encoding='utf8'); print('VERIFIED',sample,name,n,final.stat().st_size,flush=True)
+ paths=[]
+ if VIEWS!='rotation':
+  paths=make_caches(p,sample,shape,lut,desc)
+  for axis,name,direction,sign in ([(1,'Coronal','Anterior to posterior (configured)',ap),(0,'Horizontal','Dorsal to ventral (configured)',1),(2,'Sagittal','Left to right (assumed; confirm)',ap)] if sample in ORIENT else [(1,'AxisY','Y increasing (orientation unverified)',1),(0,'AxisZ','Z increasing (orientation unverified)',1),(2,'AxisX','X increasing (orientation unverified)',1)]):
+   c=np.memmap(paths[axis],dtype='uint8',mode='r',shape=cache_shape(shape,axis));n=c.shape[0]
+   label=direction.split(' (')[0] if CLEAN_LABELS and sample in ORIENT else direction
+   final,codec=encode(dest,axis,shape,c,ap,vox,sample,name,label,sign); del c; gc.collect()
+   first,last=(0,(n-1)*STEP) if sign>0 else ((n-1)*STEP,0)
+   info['outputs'].append({'file':final.name,'frames':n,'duration_s':n/FPS,'axis':'ZYX'[axis],'direction':direction,'first_index':first,'last_index':last,'step_um':float(vox[axis]*STEP),'display_rotation_deg':float(DISPLAY_ROTATION.get(sample,{}).get(name,0.0)),'bytes':final.stat().st_size,'codec':codec})
+   mpath.write_text(json.dumps(info,indent=2),encoding='utf8'); print('VERIFIED',sample,name,n,final.stat().st_size,flush=True)
  # remove only known temporary cache files for this fully verified sample
- for q in paths+[SCR/(sample+'_ready.json')]:
+ for q in (paths+[SCR/(sample+'_ready.json')]) if paths else []:
   assert q.parent.resolve()==SCR.resolve() and q.name.startswith(sample+'_')
   q.unlink()
+ if VIEWS!='slices':
+  import rotation3d
+  info['outputs'].append(rotation3d.export(p,dest,sample,lut,ORIENT.get(sample),ROT_LEVEL,ROT_SECONDS,ROT_BACKEND))
+  mpath.write_text(json.dumps(info,indent=2),encoding='utf8')
+  print('VERIFIED',sample,'Rotation3D',info['outputs'][-1]['frames'],info['outputs'][-1]['bytes'],flush=True)
  return info

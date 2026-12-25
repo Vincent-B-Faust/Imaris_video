@@ -1,14 +1,15 @@
 # Imaris Video
 
-Generate three orthogonal slice-sweep videos directly from single-channel Imaris IMS volumes, including large light-sheet microscopy datasets. No Imaris license is required. The input is opened read-only.
+Generate three orthogonal slice-sweep videos and an independent 360-degree whole-volume rotating projection directly from single-channel Imaris IMS volumes, including large light-sheet microscopy datasets. No Imaris license is required. The input is opened read-only.
 
 ## Features
 
 - Batch export one IMS file per sample (or explicit IMS files).
 - Multi-resolution IMS pyramid: choose a level, plane spacing, output size and frame rate. Default: level 1, every second plane, 4K (3840 x 2160), 30 fps.
 - Green fluorescence on black, with a fixed histogram-based intensity mapping per sample. Select the black point from the nonzero-bin mode, white point from the upper edge of the 99.99th percentile histogram bin, and apply a 0.60 gamma exponent. This is a display transform, not intensity normalization or a quantitative measurement. No time-varying brightness adjustment.
-- Read only valid, unpadded voxels, maintain physical aspect ratio, show a 1 mm scale bar and original file-relative slice position; individual optical sections, not maximum projections or reconstructed/interpolated slices.
+- Read only valid, unpadded voxels, maintain physical aspect ratio, show a 1 mm scale bar and original file-relative slice position; the three sweep videos are individual optical sections, not maximum projections or reconstructed/interpolated slices.
 - Stage plane-major caches on a fast scratch disk; automatic Intel Quick Sync H.264 acceleration when available, CPU fallback. FFmpeg independently decodes and counts exported frames.
+- Independent 3-D rotating orthographic maximum-intensity projection (MIP), fixed AP/file-Y vertical axis and identical per-sample LUT.
 - Per-sample manifests, resumable batch export, input/config guards and a dedicated output lock.
 
 ## Install
@@ -59,6 +60,7 @@ The test synthesizes a small IMS with padded data, verifies plane caches against
 
 - imaris_video.py: CLI, batch provenance and resume.
 - ims_core.py: histogram, HDF5 read, cache, render and encoding.
+- rotation3d.py: GPU orthographic raycast from 3-D IMS volume.
 - run_windows.ps1: convenience wrapper.
 - configs/orientation.example.json and configs/display_rotation.example.json: fictional examples; adapt only after checking acquisition orientation.
 - cluster/: reusable Slurm scripts, no site-specific account information.
@@ -74,7 +76,7 @@ With verified/configured orientation, `--clean-direction-labels` shortens on-scr
 
 Run all synthetic tests: `python -m unittest discover -s tests -v`.
 
-Windows PowerShell wrapper: add opt-in switches `-DestripeXY -CleanDirectionLabels`. For Slurm, append `--destripe-xy --clean-direction-labels` after the required five arguments. Defaults are unchanged.
+Windows PowerShell wrapper: add opt-in switches `-DestripeXY -CleanDirectionLabels`. For Slurm, append `--destripe-xy --clean-direction-labels` after the required five arguments. Shadow suppression remains opt-in and applies only to the slice sweeps.
 
 ## Optional fixed in-plane display alignment
 
@@ -85,3 +87,11 @@ The exporter applies rotation after physical aspect-ratio correction and fits th
     python imaris_video.py ./input/brain_example.ims --output ./videos_aligned --scratch ./scratch --orientation configs/orientation.example.json --display-rotation configs/display_rotation.example.json --clean-direction-labels
 
 For the Windows PowerShell wrapper add `-DisplayRotation configs/display_rotation.example.json`. For the Slurm wrapper add `--display-rotation configs/display_rotation.example.json` after its required five arguments.
+
+## 3-D whole-brain turntable (new default fourth video)
+
+The default CLI and Windows wrapper now make the three individual optical-slice sweeps **and** one independent 360-degree orthographic rotating maximum-intensity projection (MIP) directly from the IMS Channel 0 volume. The configured AP axis (file Y) is vertical; anterior is up when the supplied AP sign is correct. No frame-wise brightness normalization, stripe correction, surface reconstruction or fabricated detail. The rotation shares the slice-level stored histogram, exact black and white points, green channel and gamma 0.60; bright structures from multiple depths may appear denser in the projection. Individual fixed 2-D slice rotations are not a 3-D registration and are not applied to the volume. The rotation defaults to level 3 (voxel spacing depends on acquisition metadata), a native-scale raycast raster, uniform 20 seconds per revolution at the chosen FPS, full 4K canvas and fixed physical framing with scale bar. Its manifest records both the voxel and output resolutions. The existing slice video remains level 1 by default. GPU OpenGL 3.3 and a 3-D texture large enough are required; on a validated headless Linux GPU try --rotation-backend egl. CPU Slurm script explicitly retains slice-only mode. Install requirements.txt. If the graphics driver is unavailable use --views slices rather than producing a misleading imitation.
+
+    python imaris_video.py /path/to/samples --output /new/output --scratch /scratch --orientation orientation.json --views all --rotation-level 3 --rotation-seconds 20
+
+To add just the new rotation videos without redoing or altering existing sweeps use --views rotation and a NEW output folder. Windows PowerShell: -Views rotation -RotationLevel 3 -RotationSeconds 20. --views slices preserves the legacy three-video workflow. --rotation-level changes 3-D sampling only, not the LUT level or slice images. Source Y remains vertical even without supplied anatomical orientation, but is labelled file Y. All output files are independently decoded before being accepted; the batch manifest contains errors and completion records. For new inputs validate orientation and metadata before interpreting views. Existing output directories from previous versions are not overwritten.

@@ -34,7 +34,7 @@ class ExportTest(unittest.TestCase):
     expected=np.moveaxis(expected,axis,0)
     self.assertTrue(np.array_equal(got,expected),axis);del got
    out=d/'out';scratch=d/'scratch'; orientation=d/'orientation.json';orientation.write_text('{"fixture":-1}')
-   cmd=[sys.executable,str(ROOT/'imaris_video.py'),str(p),'--output',str(out),'--scratch',str(scratch),'--size','640','360','--orientation',str(orientation),'--encoder','libx264','--threads','2']
+   cmd=[sys.executable,str(ROOT/'imaris_video.py'),str(p),'--output',str(out),'--scratch',str(scratch),'--size','640','360','--views','slices','--orientation',str(orientation),'--encoder','libx264','--threads','2']
    subprocess.run(cmd,check=True)
    m=json.loads((out/'batch_manifest.json').read_text());self.assertEqual(len(m['completed']),1);self.assertFalse(m['errors'])
    r=m['completed'][0];self.assertEqual([v['frames'] for v in r['outputs']],[20,17,22])

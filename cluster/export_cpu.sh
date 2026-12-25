@@ -22,4 +22,4 @@ while [[ $# -gt 0 ]]; do
 done
 test -x "$PY"; test -r "$IN"; test -r "$ORIENT"
 cd "${SLURM_SUBMIT_DIR:?submit from the project directory}"
-exec "$PY" -u imaris_video.py "$IN" --output "$OUT" --scratch "$SCR" --orientation "$ORIENT" --encoder libx264 --threads "${SLURM_CPUS_PER_TASK:-8}" "${extra[@]}"
+exec "$PY" -u imaris_video.py "$IN" --output "$OUT" --scratch "$SCR" --orientation "$ORIENT" --views slices --encoder libx264 --threads "${SLURM_CPUS_PER_TASK:-8}" "${extra[@]}"

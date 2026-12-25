@@ -25,9 +25,13 @@ def main(argv=None):
  p.add_argument('--destripe-xy',action='store_true',help='Display-only conservative suppression of horizontal shadow lines in source XY planes; validate stripe direction before enabling')
  p.add_argument('--clean-direction-labels',action='store_true',help='Remove qualification suffix in overlay for configured orientation only; keep metadata')
  p.add_argument('--display-rotation',type=pathlib.Path,help='Optional JSON sample -> view name -> fixed counterclockwise display degrees, fit whole plane; no change to slice axis')
+ p.add_argument('--views',choices=['all','slices','rotation'],default='all',help='All three real slice sweeps plus independent rotation, slices only, or rotation only')
+ p.add_argument('--rotation-level',type=int,default=3,help='IMS pyramid level used by 3D renderer; brightness LUT still uses --level')
+ p.add_argument('--rotation-seconds',type=float,default=20.,help='Duration of one complete uniform 360 degree orbit')
+ p.add_argument('--rotation-backend',choices=['egl'],help='Optional EGL headless OpenGL backend')
  p.add_argument('--inspect-only',action='store_true')
  a=p.parse_args(argv)
- assert a.level>=0 and a.fps>0 and a.threads>0 and a.size[0]>=640 and a.size[1]>=360 and all(v%2==0 for v in a.size)
+ assert a.level>=0 and a.rotation_level>=0 and math.isfinite(a.rotation_seconds) and a.rotation_seconds>0 and a.fps>0 and a.threads>0 and a.size[0]>=640 and a.size[1]>=360 and all(v%2==0 for v in a.size)
  files=[]
  for q in a.inputs:
   if q.is_dir():files.extend(q.glob(a.glob))
@@ -44,14 +48,14 @@ def main(argv=None):
  for sample,views in rotation.items():
   assert isinstance(views,dict) and set(views)<=names and all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and abs(v)<=45 for v in views.values())
   assert set(views)<=({'Coronal','Horizontal','Sagittal'} if sample in ori else {'AxisX','AxisY','AxisZ'}), 'View labels must match orientation configuration'
- c.LEVEL=a.level;c.STEP=a.step;c.FPS=a.fps;c.W,c.H=a.size;c.THREADS=a.threads;c.ENCODER=a.encoder;c.ORIENT=ori;c.DESTRIPE_XY=a.destripe_xy;c.CLEAN_LABELS=a.clean_direction_labels;c.DISPLAY_ROTATION=rotation
+ c.LEVEL=a.level;c.STEP=a.step;c.FPS=a.fps;c.W,c.H=a.size;c.THREADS=a.threads;c.ENCODER=a.encoder;c.ORIENT=ori;c.DESTRIPE_XY=a.destripe_xy;c.CLEAN_LABELS=a.clean_direction_labels;c.DISPLAY_ROTATION=rotation;c.VIEWS=a.views;c.ROT_LEVEL=a.rotation_level;c.ROT_SECONDS=a.rotation_seconds;c.ROT_BACKEND=a.rotation_backend
  if a.inspect_only:
   for q in files:
    n,v,lo,hi=c.metadata(q);print(json.dumps(dict(file=str(q),shape_zyx=n,voxel_um_zyx=v.tolist(),display_range=[lo,hi])))
   return 0
  c.OUT=a.output.resolve(); scratch=a.scratch.resolve()
  assert c.OUT!=scratch and all(q.parent not in (c.OUT,scratch) for q in files),'Use separate output and scratch locations'
- conf={'level':a.level,'step':a.step,'fps':a.fps,'size':a.size,'orientation':ori,'encoder':a.encoder,'threads':a.threads,'ffmpeg':a.ffmpeg,'source':[{'file':str(q),'size':q.stat().st_size,'mtime_ns':q.stat().st_mtime_ns} for q in files],'destripe_xy':a.destripe_xy,'clean_direction_labels':a.clean_direction_labels,'display_rotation_degrees_ccw':rotation,'code_sha256':hashlib.sha256(pathlib.Path(c.__file__).read_bytes()+(pathlib.Path(c.__file__).parent/'stripe_display.py').read_bytes()+pathlib.Path(__file__).read_bytes()).hexdigest()}
+ conf={'views':a.views,'rotation_level':a.rotation_level,'rotation_seconds':a.rotation_seconds,'rotation_backend':a.rotation_backend,'level':a.level,'step':a.step,'fps':a.fps,'size':a.size,'orientation':ori,'encoder':a.encoder,'threads':a.threads,'ffmpeg':a.ffmpeg,'source':[{'file':str(q),'size':q.stat().st_size,'mtime_ns':q.stat().st_mtime_ns} for q in files],'destripe_xy':a.destripe_xy,'clean_direction_labels':a.clean_direction_labels,'display_rotation_degrees_ccw':rotation,'code_sha256':hashlib.sha256(pathlib.Path(c.__file__).read_bytes()+(pathlib.Path(c.__file__).parent/'stripe_display.py').read_bytes()+(pathlib.Path(c.__file__).parent/'rotation3d.py').read_bytes()+pathlib.Path(__file__).read_bytes()).hexdigest()}
  runid=hashlib.sha256(json.dumps(conf,sort_keys=True).encode()).hexdigest()[:16]
  c.SCR=scratch/runid;c.OUT.mkdir(parents=True,exist_ok=True);c.SCR.mkdir(parents=True,exist_ok=True)
  cfg=c.OUT/'run_config.json'
@@ -69,7 +73,7 @@ def main(argv=None):
     if mp.exists():
      m=json.loads(mp.read_text(encoding='utf8'))
      assert m['source_mtime_ns']==q.stat().st_mtime_ns and m['input_size_bytes']==q.stat().st_size
-     if len(m['outputs'])==3 and all((mp.parent/o['file']).exists() and (mp.parent/o['file']).stat().st_size==o['bytes'] and c.decode_count(mp.parent/o['file'])==o['frames'] for o in m['outputs']):
+     if len(m['outputs'])=={'all':4,'slices':3,'rotation':1}[a.views] and all((mp.parent/o['file']).exists() and (mp.parent/o['file']).stat().st_size==o['bytes'] and c.decode_count(mp.parent/o['file'])==o['frames'] for o in m['outputs']):
       results.append(m);print('ALREADY_VERIFIED',q.name,flush=True);continue
     results.append(c.export(q))
    except Exception as e:errors.append({'file':str(q),'error':str(e)});traceback.print_exc()
